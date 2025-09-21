@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Teachable Machine → Micro:bit</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.20.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+</head>
+<body>
+    <h1>가위바위보 실습 (Micro:bit)</h1>
+    <video id="webcam" autoplay playsinline width="320" height="240"></video><br>
+    <input type="text" id="modelURL" placeholder="https://teachablemachine.withgoogle.com/models/sywVZrxA4/">
+    <button id="loadBtn">모델 불러오기</button>
+    <button id="connectBtn">Micro:bit 연결</button>
+    <p id="status">상태: 대기 중</p>
+
+    <script>
+        let model, maxPredictions;
+        let port, writer;
+        let webcam;
+
+        async function initWebcam() {
+            webcam = document.getElementById("webcam");
+            const stream = await navigator.mediaDevices.getUserMedia({video:true});
+            webcam.srcObject = stream;
+        }
+        initWebcam();
+
+        document.getElementById("loadBtn").addEventListener("click", async () => {
+            try {
+                const url = document.getElementById("modelURL").value;
+                const modelURL = url + "model.json";
+                const metadataURL = url + "metadata.json";
+
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+                document.getElementById("status").innerText = "상태: 모델 불러오기 성공!";
+            } catch (err) {
+                alert("모델 불러오기 실패: " + err);
+                console.error(err);
+            }
+        });
+
+        document.getElementById("connectBtn").addEventListener("click", async () => {
+            try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 115200 });
+                writer = port.writable.getWriter();
+                document.getElementById("status").innerText = "상태: Micro:bit 연결 완료!";
+            } catch (err) {
+                alert("연결 실패: " + err);
+                console.error(err);
+            }
+        });
+
+        setInterval(async () => {
+            if (!model || !writer) return;
+            const prediction = await model.predict(webcam);
+            let maxIndex = 0;
+            let maxValue = 0;
+            for (let i = 0; i < prediction.length; i++) {
+                if (prediction[i].probability > maxValue) {
+                    maxValue = prediction[i].probability;
+                    maxIndex = i;
+                }
+            }
+            await writer.write(new TextEncoder().encode(maxIndex + "\n"));
+        }, 1000);
+    </script>
+</body>
+</html>
